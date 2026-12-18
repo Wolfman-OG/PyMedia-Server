@@ -1,0 +1,58 @@
+#!/bin/sh
+set -e
+APP=/opt/pymedia
+VENV=$APP/venv
+
+pick_user() {
+    U="${SUDO_USER:-}"
+    if [ -z "$U" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        U=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+    fi
+    if [ -z "$U" ] || [ "$U" = "root" ]; then
+        # the first regular account on the machine
+        U=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $6 ~ /^\/home\// {print $1; exit}')
+    fi
+    echo "$U"
+}
+
+case "$1" in
+configure)
+    echo "PyMedia: setting up Python libraries (this can take a few minutes)..."
+    if [ ! -x "$VENV/bin/python" ]; then
+        python3 -m venv "$VENV"
+    fi
+    export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_PROGRESS_BAR=off PIP_NO_CACHE_DIR=1
+    if ! "$VENV/bin/python" -m pip install --upgrade --quiet pip; then
+        echo "PyMedia: could not update pip (no internet?). Continuing."
+    fi
+    if ! "$VENV/bin/python" -m pip install --quiet -r "$APP/requirements.txt"; then
+        echo "PyMedia: installing the Python libraries failed. Check the internet connection, then run:"
+        echo "    sudo $VENV/bin/python -m pip install -r $APP/requirements.txt"
+        exit 1
+    fi
+
+    U=$(pick_user)
+    if [ -n "$U" ]; then
+        mkdir -p /etc/pymedia
+        echo "PYMEDIA_USER=$U" > /etc/pymedia/service-user
+        # lets the server use the graphics card for video conversion
+        for g in video render; do getent group $g >/dev/null && usermod -aG $g "$U" 2>/dev/null || true; done
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+            systemctl enable "pymedia@$U.service" >/dev/null 2>&1 || true
+            systemctl restart "pymedia@$U.service" || true
+        fi
+        echo "PyMedia: the server runs as '$U' and starts at boot. Open http://localhost:8420 or 'PyMedia' in the menu."
+    else
+        echo "PyMedia: no regular user account found. Enable the server with:"
+        echo "    sudo systemctl enable --now pymedia@YOURNAME"
+    fi
+    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+        echo "PyMedia: your firewall is on. To let other devices and TVs on your network reach PyMedia, run:"
+        echo "    sudo ufw allow 8420/tcp && sudo ufw allow 1900/udp"
+    fi
+    command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+    command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
+    ;;
+esac
+exit 0
