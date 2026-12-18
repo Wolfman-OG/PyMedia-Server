@@ -1,0 +1,194 @@
+# Builds PyMedia for Windows, macOS (Apple Silicon and Intel) and Linux.
+#
+# When it runs:
+#   * when you push a version tag such as v2.4.0   -> builds everything and publishes a GitHub Release
+#   * by hand: Actions tab -> "Build PyMedia" -> Run workflow   -> builds everything; download from the run page
+#
+# Each built app is checked on its own system before it is packaged (--self-test and a server start).
+name: Build PyMedia
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create the Release
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Read version
+        shell: bash
+        run: echo "PYMEDIA_VERSION=$(python -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('pymedia/__init__.py').read())[1])")" >> "$GITHUB_ENV"
+
+      - name: Build the app (PyInstaller)
+        run: pyinstaller packaging/pymedia.spec --noconfirm
+
+      - name: Check the built app
+        shell: pwsh
+        env:
+          PYMEDIA_DATA: ${{ runner.temp }}\pymedia-test
+          PYMEDIA_PORT: "8455"
+        run: |
+          $exe = "dist\PyMedia\PyMedia.exe"
+          $p = Start-Process $exe -ArgumentList "--self-test", "$PWD\self-test.json" -Wait -PassThru
+          Get-Content self-test.json
+          if ($p.ExitCode -ne 0) { throw "self-test failed" }
+          $srv = Start-Process $exe -ArgumentList "--server", "--log-file" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 1
+            try { $s = Invoke-RestMethod http://127.0.0.1:8455/api/status; $ok = $true; break } catch {}
+          }
+          Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+          Get-Content "$env:PYMEDIA_DATA\pymedia.log" -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "server did not start" }
+          $s | ConvertTo-Json
+          if (-not $s.ffmpeg) { throw "server can't find ffmpeg" }
+
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\pymedia.iss
+          Get-ChildItem dist-installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PyMedia-Windows
+          path: dist-installer/*.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15          # Apple Silicon (M1 and later)
+            arch: arm64
+            label: Apple Silicon
+          - os: macos-15-intel    # Intel Macs
+            arch: x86_64
+            label: Intel
+    runs-on: ${{ matrix.os }}
+    env:
+      PYMEDIA_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build the app (PyInstaller)
+        run: pyinstaller packaging/pymedia.spec --noconfirm
+
+      - name: Check the built app
+        env:
+          PYMEDIA_DATA: ${{ runner.temp }}/pymedia-test
+          PYMEDIA_PORT: "8455"
+        run: |
+          exe=dist/PyMedia.app/Contents/MacOS/PyMedia
+          file "$exe"
+          if ! "$exe" --self-test "$PWD/self-test.json"; then cat self-test.json; echo "self-test failed"; exit 1; fi
+          cat self-test.json
+          "$exe" --server --log-file &
+          SRV=$!
+          ok=0
+          for i in $(seq 60); do
+            sleep 1
+            if curl -sf http://127.0.0.1:8455/api/status > status.json; then ok=1; break; fi
+          done
+          kill "$SRV" || true
+          cat "$PYMEDIA_DATA/pymedia.log" || true
+          if [ "$ok" != 1 ]; then echo "server did not start"; exit 1; fi
+          cat status.json
+          grep -q '"ffmpeg":true' status.json
+
+      - name: Sign and make the disk image
+        env:
+          APPLE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+        run: bash packaging/macos/make_dmg.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PyMedia-macOS-${{ matrix.arch }}
+          path: dist-installer/*.dmg
+          if-no-files-found: error
+
+  linux:
+    name: Linux .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Tools for the icon step
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libglib2.0-0
+          pip install PySide6-Essentials
+
+      - name: Build the .deb
+        run: |
+          bash tools/build_deb.sh
+          mkdir -p dist-installer && mv pymedia_*_all.deb dist-installer/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PyMedia-Linux
+          path: dist-installer/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
+          body: |
+            **Downloads**
+            - **Windows 10/11:** `PyMedia-Setup-…-Windows-x64.exe`
+            - **macOS 11+:** `…-macOS-AppleSilicon.dmg` (M1 and later) or `…-macOS-Intel.dmg`
+            - **Linux Mint / Ubuntu / Debian:** `pymedia_…_all.deb` (`sudo apt install ./pymedia_…_all.deb`)
+
+            The Windows and macOS downloads aren't signed by a paid developer certificate, so the first time
+            Windows shows "Windows protected your PC" (click *More info → Run anyway*) and macOS asks you to
+            confirm in *System Settings → Privacy & Security → Open Anyway*.
