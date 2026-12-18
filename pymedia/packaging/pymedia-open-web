@@ -1,8 +1,0 @@
-#!/bin/sh
-PORT=8420
-CFG="$HOME/.local/share/pymedia/config.json"
-if [ -r "$CFG" ]; then
-    P=$(sed -n 's/.*"port": *\([0-9]\+\).*/\1/p' "$CFG" | head -1)
-    [ -n "$P" ] && PORT=$P
-fi
-exec xdg-open "http://localhost:$PORT"

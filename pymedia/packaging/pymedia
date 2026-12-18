@@ -1,4 +1,0 @@
-#!/bin/sh
-# PyMedia desktop app. mpv's video embedding needs X11; on Wayland Qt runs through XWayland.
-export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
-exec /opt/pymedia/venv/bin/python /opt/pymedia/desktop/pymedia_desktop.py "$@"
