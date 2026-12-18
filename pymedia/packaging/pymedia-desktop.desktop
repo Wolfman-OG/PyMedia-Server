@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PyMedia
+GenericName=Media Player
+Comment=Watch and listen to your movies, TV shows, music and photos
+Exec=pymedia
+Icon=pymedia
+Terminal=false
+Categories=AudioVideo;Video;Audio;Player;
+Keywords=media;movies;tv;music;photos;plex;player;
+StartupWMClass=pymedia-desktop

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+case "$1" in
+remove|purge)
+    rm -rf /opt/pymedia/venv
+    find /opt/pymedia -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+    rmdir /opt/pymedia 2>/dev/null || true
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    ;;
+esac
+if [ "$1" = "purge" ]; then
+    rm -rf /etc/pymedia
+    echo "PyMedia: your libraries and settings are kept in ~/.local/share/pymedia (delete that folder to remove them)."
+fi
+exit 0

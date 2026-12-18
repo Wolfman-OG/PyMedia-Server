@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run the PyMedia server in the foreground (the installed service already runs it at boot).
+exec /opt/pymedia/venv/bin/python /opt/pymedia/run.py "$@"

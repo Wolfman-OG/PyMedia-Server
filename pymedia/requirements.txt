@@ -1,0 +1,15 @@
+# server
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart
+httpx>=0.27
+mutagen>=1.47
+Pillow>=10
+charset-normalizer>=3
+# desktop app
+PySide6-Essentials>=6.6
+# Linux: video through libmpv (installed by the .deb as a system package)
+python-mpv>=1.0; sys_platform == "linux"
+# Windows and macOS: Qt's own player (with FFmpeg built in) and a bundled ffmpeg program
+PySide6-Addons>=6.6; sys_platform != "linux"
+imageio-ffmpeg>=0.5; sys_platform != "linux"
