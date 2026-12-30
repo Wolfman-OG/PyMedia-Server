@@ -3,10 +3,10 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$ROOT/libreelec/kodi-addon"
-OUT="${1:-$ROOT/dist}"
+mkdir -p "${1:-$ROOT/dist}"
+OUT="$(cd "${1:-$ROOT/dist}" && pwd)"   # absolute: the zip step runs from another folder
 VERSION="$(sed -n 's/.*<addon id="plugin.video.pymedia"[^>]*version="\([^"]*\)".*/\1/p' "$SRC/plugin.video.pymedia/addon.xml" | head -n 1)"
 [ -n "$VERSION" ] || { echo "could not read the add-on version" >&2; exit 1; }
-mkdir -p "$OUT"
 ZIP="$OUT/plugin.video.pymedia-$VERSION.zip"
 rm -f "$ZIP"
 find "$SRC" -name __pycache__ -type d -prune -exec rm -rf {} +
