@@ -1,0 +1,8 @@
+# Server only (no desktop app): this is what the LibreELEC container needs
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart
+httpx>=0.27
+mutagen>=1.47
+Pillow>=10
+charset-normalizer>=3

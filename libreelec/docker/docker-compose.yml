@@ -1,0 +1,23 @@
+# Optional: for people who use docker compose (e.g. Portainer stacks). LibreELEC's plain Docker add-on
+# works fine with install-pymedia.sh instead.
+services:
+  pymedia:
+    image: ghcr.io/wolfman-og/pymedia-server:latest
+    container_name: pymedia
+    network_mode: host          # needed for DLNA / UPnP discovery and for Kodi to reach 127.0.0.1:8420
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: America/Jamaica
+      PYMEDIA_SUBTITLE_LANGUAGES: en,es
+      # PYMEDIA_HWACCEL: vaapi
+      # PYMEDIA_TMDB_API_KEY: ""
+      # PYMEDIA_OPENSUBTITLES_API_KEY: ""
+    devices:
+      - /dev/dri:/dev/dri       # remove if the box has no graphics device
+    volumes:
+      - /storage/pymedia:/data              # database, settings, artwork cache
+      - /storage/videos:/media/videos       # add a PyMedia library at /media/videos
+      - /storage/music:/media/music
+      - /storage/pictures:/media/pictures
+      - /media:/mnt/external:rslave         # USB / network drives LibreELEC mounts under /media

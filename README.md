@@ -32,6 +32,10 @@ A Plex-style media server written in Python. It scans your movie, TV, music and 
 - **Desktop app** (PySide6 + mpv): browse, play any format with no conversion, switch audio/subtitle tracks, search for subtitles while watching, manage libraries, users and settings.
 - **Linux Mint package** (`.deb`) with menu entries and a background service that starts at boot.
 
+## Install on LibreELEC (Kodi media centre)
+
+A Docker image of the server plus a PyMedia add-on for Kodi (movies, TV, music, photos, resume, subtitles). See [libreelec/README.md](libreelec/README.md).
+
 ## Install on Linux Mint (21 or 22) / Ubuntu
 
 ```bash

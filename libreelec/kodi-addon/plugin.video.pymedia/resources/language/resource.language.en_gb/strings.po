@@ -1,0 +1,134 @@
+# Kodi Media Center language file
+# Addon Name: PyMedia
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_GB\n"
+
+msgctxt "#30000"
+msgid "Server"
+msgstr ""
+
+msgctxt "#30001"
+msgid "Server address"
+msgstr ""
+
+msgctxt "#30002"
+msgid "Username"
+msgstr ""
+
+msgctxt "#30003"
+msgid "Password"
+msgstr ""
+
+msgctxt "#30004"
+msgid "Test connection / create account"
+msgstr ""
+
+msgctxt "#30010"
+msgid "Playback"
+msgstr ""
+
+msgctxt "#30011"
+msgid "Sync watched status and resume points with the server"
+msgstr ""
+
+msgctxt "#30012"
+msgid "Ask before resuming"
+msgstr ""
+
+msgctxt "#30013"
+msgid "Use external subtitles found by PyMedia"
+msgstr ""
+
+msgctxt "#30014"
+msgid "Photo size"
+msgstr ""
+
+msgctxt "#30015"
+msgid "Full HD (1920)"
+msgstr ""
+
+msgctxt "#30016"
+msgid "Large (2560)"
+msgstr ""
+
+msgctxt "#30017"
+msgid "4K (3840)"
+msgstr ""
+
+msgctxt "#30020"
+msgid "Continue watching"
+msgstr ""
+
+msgctxt "#30021"
+msgid "Search"
+msgstr ""
+
+msgctxt "#30022"
+msgid "Settings"
+msgstr ""
+
+msgctxt "#30023"
+msgid "Mark as watched"
+msgstr ""
+
+msgctxt "#30024"
+msgid "Mark as unwatched"
+msgstr ""
+
+msgctxt "#30025"
+msgid "Play from beginning"
+msgstr ""
+
+msgctxt "#30026"
+msgid "Play album"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Specials"
+msgstr ""
+
+msgctxt "#30028"
+msgid "Season {0}"
+msgstr ""
+
+msgctxt "#30030"
+msgid "Connected to {0} as {1}."
+msgstr ""
+
+msgctxt "#30031"
+msgid "Could not reach the PyMedia server at {0}.[CR]{1}[CR]Check the address in the add-on settings and that the server is running."
+msgstr ""
+
+msgctxt "#30032"
+msgid "This PyMedia server has no accounts yet. Create the administrator account with the username and password from the settings?"
+msgstr ""
+
+msgctxt "#30033"
+msgid "Enter your PyMedia username and password in the add-on settings first."
+msgstr ""
+
+msgctxt "#30034"
+msgid "Sign-in failed: {0}"
+msgstr ""
+
+msgctxt "#30035"
+msgid "Resume from {0}?"
+msgstr ""
+
+msgctxt "#30036"
+msgid "Nothing found."
+msgstr ""
+
+msgctxt "#30037"
+msgid "No libraries yet. Open the PyMedia web page and add one."
+msgstr ""
+
+msgctxt "#30038"
+msgid "Resume"
+msgstr ""
+
+msgctxt "#30039"
+msgid "From beginning"
+msgstr ""

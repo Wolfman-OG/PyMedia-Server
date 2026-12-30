@@ -1,0 +1,214 @@
+# LibreELEC edition: tests the Kodi add-on, builds the add-on zip, builds + smoke-tests the Docker image.
+#
+# When it runs:
+#   * every push to the `libreelec` branch that touches the LibreELEC files or the server -> test + build (nothing is published)
+#   * a tag such as libreelec-v2.4.0 -> also publishes the image to ghcr.io and attaches the add-on zip to a GitHub Release
+#   * by hand: Actions tab -> "Build LibreELEC edition" -> Run workflow (tick "publish" to push the image)
+name: Build LibreELEC edition
+
+on:
+  push:
+    branches: [libreelec]
+    tags: ["libreelec-v*"]
+    paths:
+      - "libreelec/**"
+      - "pymedia/**"
+      - "run.py"
+      - ".github/workflows/libreelec.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the Docker image to ghcr.io"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/wolfman-og/pymedia-server
+
+jobs:
+  addon:
+    name: Kodi add-on (tests + zip)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: libreelec/docker/requirements-server.txt
+      - name: Install ffmpeg and server requirements
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          pip install -r libreelec/docker/requirements-server.txt
+      - name: Test the add-on against a live server
+        run: sh libreelec/tests/ci_addon_test.sh
+      - name: Check shell scripts
+        run: |
+          sudo apt-get install -y -q shellcheck
+          shellcheck -s sh libreelec/install-pymedia.sh libreelec/tools/build_addon.sh
+      - name: Build the add-on zip
+        run: sh libreelec/tools/build_addon.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kodi-addon
+          path: dist/plugin.video.pymedia-*.zip
+
+  image:
+    name: Docker image (build + smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (not pushed yet)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: libreelec/docker/Dockerfile
+          load: true
+          tags: pymedia-test:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the container
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/media"
+          docker run -d --name pm --init --network host \
+            -e PYMEDIA_PORT=8470 -e PYMEDIA_HWACCEL=vaapi -e PYMEDIA_SUBTITLE_LANGUAGES="en, es" \
+            -v "$RUNNER_TEMP/data":/data -v "$RUNNER_TEMP/media":/media/videos pymedia-test:latest
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8470/api/status >/dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:8470/api/status | tee status.json; echo
+          python3 -c "import json; s = json.load(open('status.json')); assert s['ffmpeg'] is True, 'ffmpeg missing in image'; print('server + ffmpeg OK')"
+          docker exec pm cat /data/config.json | python3 -c "
+          import json, sys
+          c = json.load(sys.stdin)
+          assert c['hwaccel'] == 'vaapi' and c['subtitle_languages'] == ['en', 'es'] and c['host'] == '0.0.0.0', c
+          print('environment variables reached config.json')"
+          docker exec pm ffmpeg -hide_banner -hwaccels
+          docker exec pm vainfo --help > /dev/null
+          docker exec pm python -c "import fastapi, uvicorn, PIL, mutagen, httpx; print('python packages OK')"
+          docker logs pm
+          docker rm -f pm
+
+  publish:
+        description: "Publish the Docker image to ghcr.io"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/wolfman-og/pymedia-server
+
+jobs:
+  addon:
+    name: Kodi add-on (tests + zip)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: libreelec/docker/requirements-server.txt
+      - name: Install ffmpeg and server requirements
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          pip install -r libreelec/docker/requirements-server.txt
+      - name: Test the add-on against a live server
+        run: sh libreelec/tests/ci_addon_test.sh
+      - name: Check shell scripts
+        run: |
+          sudo apt-get install -y -q shellcheck
+          shellcheck -s sh libreelec/install-pymedia.sh libreelec/tools/build_addon.sh
+      - name: Build the add-on zip
+        run: sh libreelec/tools/build_addon.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kodi-addon
+          path: dist/plugin.video.pymedia-*.zip
+
+  image:
+    name: Docker image (build + smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (not pushed yet)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: libreelec/docker/Dockerfile
+          load: true
+          tags: pymedia-test:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the container
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/media"
+          docker run -d --name pm --init -e PYMEDIA_PORT=8470 -e PYMEDIA_HWACCEL=vaapi -e PYMEDIA_SUBTITLE_LANGUAGES="en, es" \
+            --network host -v "$RUNNER_TEMP/data":/data -v "$RUNNER_TEMP/media":/media/videos pymedia-test:latest
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8470/api/status && break; sleep 1; done
+          curl -fs http://127.0.0.1:8470/api/status | tee status.json
+          python3 - <<'PY'
+          import json, sys
+          s = json.load(open("status.json"))
+          assert s["ffmpeg"] is True, "ffmpeg missing inside the image"
+          cfg = json.load(open("/home/runner/work/_temp/data/config.json")) if False else None
+          print("status OK:", s)
+          PY
+          sudo cat "$RUNNER_TEMP/data/config.json"
+          sudo python3 -c "
+          import json, os
+          c = json.load(open(os.environ['RUNNER_TEMP'] + '/data/config.json'))
+          assert c['hwaccel'] == 'vaapi' and c['subtitle_languages'] == ['en', 'es'] and c['host'] == '0.0.0.0', c
+          print('environment settings reached config.json')"
+          docker exec pm ffmpeg -hide_banner -hwaccels
+          docker exec pm vainfo --help >/dev/null
+          docker exec pm python -c "import fastapi, uvicorn, PIL, mutagen, httpx; print('python deps OK')"
+          sleep 5
+          docker inspect --format '{{.State.Health.Status}}' pm
+          docker logs pm
+          docker rm -f pm
+
+  publish:
+    name: Publish image + release
+    needs: [addon, image]
+    if: startsWith(github.ref, 'refs/tags/libreelec-v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: tags
+        run: |
+          V="$(sed -n 's/__version__ = "\(.*\)"/\1/p' pymedia/__init__.py)"
+          echo "list=$IMAGE:latest,$IMAGE:$V" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: libreelec/docker/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          cache-from: type=gha
+      - uses: actions/download-artifact@v4
+        with:
+          name: kodi-addon
+          path: dist
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/libreelec-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/plugin.video.pymedia-*.zip
+            libreelec/install-pymedia.sh
+          generate_release_notes: true
